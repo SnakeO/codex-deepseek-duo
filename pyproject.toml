@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-deepseek-duo"
+version = "0.1.0"
+description = "Switch between GPT and DeepSeek from the Codex CLI model picker"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+codex-duo = "codex_duo.cli:main"
+
+[project.urls]
+Repository = "https://github.com/SnakeO/codex-deepseek-duo"
+
+[tool.setuptools]
+packages = ["codex_duo"]
+
+[tool.ruff]
+line-length = 100
