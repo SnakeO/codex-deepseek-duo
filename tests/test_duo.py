@@ -242,8 +242,17 @@ class Routing(unittest.TestCase):
         def picker():
             return [m["slug"] for m in catalog.combined(MODELS)["models"]]
 
-        self.assertEqual(picker(), ["gpt-test", *catalog.DEEPSEEK, *slugs])
+        models = {m["slug"]: m for m in catalog.combined(MODELS)["models"]}
+        self.assertEqual(list(models), ["gpt-test", *catalog.DEEPSEEK, *slugs])
+        self.assertEqual(
+            {s: m["auto_compact_token_limit"] for s, m in models.items() if m.get("auto_compact_token_limit")},
+            {"qwen-deepseek-flash": 700_000, "qwen-deepseek-v4-pro": 700_000},
+        )
         for slug in slugs:
+            model = models[slug]
+            usable = model["context_window"] * model["effective_context_window_percent"] // 100
+            self.assertEqual(usable, 900_000, slug)
+            self.assertLessEqual(model["context_window"], model["max_context_window"], slug)
             data = {
                 "model": slug,
                 "input": "ok",

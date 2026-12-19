@@ -4,7 +4,9 @@ Switch between GPT, direct DeepSeek and Alibaba Token Plan in the same Codex CLI
 
 Set `DEEPSEEK_API_KEY`, `ALIBABA_TOKEN_PLAN_API_KEY`, or both in `~/.config/duo/env` (mode 600). Use the Singapore Token Plan credential, not a pay-as-you-go key. The launcher also accepts either key in the environment. Rebuild the picker after changing which accounts are configured.
 
-All `qwen-` entries use Alibaba: `qwen-4-max`, `qwen-3.8-max`, `qwen-3.8-flash`, `qwen-3.7-max`, `qwen-3.7-plus`, `qwen-3.6-flash`, `qwen-deepseek-flash` and `qwen-deepseek-v4-pro`. The last two target DeepSeek V4.1 Flash 1214 and V4 Pro 0813. Plan entries use a conservative 128k text profile without standalone search. Unprefixed DeepSeek entries still bill DeepSeek directly.
+All `qwen-` entries use Alibaba: `qwen-4-max`, `qwen-3.8-max`, `qwen-3.8-flash`, `qwen-3.7-max`, `qwen-3.7-plus`, `qwen-3.6-flash`, `qwen-deepseek-flash` and `qwen-deepseek-v4-pro`. The last two target DeepSeek V4.1 Flash 1214 and V4 Pro 0813. Codex reserves 10% of each plan model's 1,000,000-token window, leaving 900,000 usable tokens. Plan entries are text-only without standalone search. Unprefixed DeepSeek entries still bill DeepSeek directly.
+
+Only `qwen-deepseek-flash` and `qwen-deepseek-v4-pro` start automatic compaction at 700,000 tokens. This doesn't reduce their usable window. Leave `model_auto_compact_token_limit` unset in Codex if you want to use the catalog's per-model thresholds.
 
 ```text
 Select Model and Effort

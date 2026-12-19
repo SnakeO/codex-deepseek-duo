@@ -55,7 +55,7 @@ def prepare(body):
 
 
 def plan_entry(slug, template):
-    return dict(
+    entry = dict(
         template,
         slug=slug,
         display_name=slug,
@@ -63,9 +63,13 @@ def plan_entry(slug, template):
         input_modalities=["text"],
         supports_image_detail_original=False,
         supports_search_tool=False,
-        context_window=128000,
-        max_context_window=128000,
+        context_window=1_000_000,
+        max_context_window=1_000_000,
+        effective_context_window_percent=90,
         supported_reasoning_levels=[
             r for r in template["supported_reasoning_levels"] if r["effort"] in ("low", "high")
         ],
     )
+    if slug.removeprefix("qwen-") in DEEPSEEK:
+        entry["auto_compact_token_limit"] = 700_000
+    return entry
