@@ -1,6 +1,10 @@
 # codex-deepseek-duo
 
-Switch between GPT, DeepSeek Flash and DeepSeek V4 Pro in the same Codex CLI chat. Open `/model` and choose the model for your next turn.
+Switch between GPT, direct DeepSeek and Alibaba Token Plan in the same Codex CLI chat. Open `/model` and choose the model for your next turn. The routes never fall back to another billing account.
+
+Set `DEEPSEEK_API_KEY`, `ALIBABA_TOKEN_PLAN_API_KEY`, or both in `~/.config/duo/env` (mode 600). Use the Singapore Token Plan credential, not a pay-as-you-go key. The launcher also accepts either key in the environment. Rebuild the picker after changing which accounts are configured.
+
+All `qwen-` entries use Alibaba: `qwen-4-max`, `qwen-3.8-max`, `qwen-3.8-flash`, `qwen-3.7-max`, `qwen-3.7-plus`, `qwen-3.6-flash`, `qwen-deepseek-flash` and `qwen-deepseek-v4-pro`. The last two target DeepSeek V4.1 Flash 1214 and V4 Pro 0813. Plan entries use a conservative 128k text profile without standalone search. Unprefixed DeepSeek entries still bill DeepSeek directly.
 
 ```text
 Select Model and Effort
@@ -18,7 +22,7 @@ The GPT choices depend on your account. GPT uses your existing ChatGPT login. De
 
 ## Try it in one session
 
-You'll need Python 3.14 or newer with `compression.zstd`, [Codex CLI](https://developers.openai.com/codex/cli/) signed in with ChatGPT, and a DeepSeek API key. Tested with Codex CLI 0.178.0 on macOS.
+You'll need Python 3.14 or newer with `compression.zstd`, `cryptography` for encrypted summaries (installed by uv), and [Codex CLI](https://developers.openai.com/codex/cli/) signed in with ChatGPT. Back up `$CODEX_HOME/codex-deepseek-duo/summary.key` privately after first compaction. Keep using Duo to resume compacted chats.
 
 ```sh
 git clone https://github.com/SnakeO/codex-deepseek-duo.git
@@ -90,7 +94,7 @@ Reopen Codex after removal. The original backup remains in `~/.codex/codex-deeps
 - GPT requests use Codex's ChatGPT authentication. The router creates fresh DeepSeek headers with the DeepSeek key, dropping OpenAI authentication, cookies and account metadata.
 - Duo builds the model list locally from Codex's cache or bundled catalog. The DeepSeek model IDs are `deepseek-flash` and `deepseek-v4-pro`. Flash accepts images. Pro is text-only. Both use standard function tools.
 - The router filters incompatible reasoning records when switching models. It blocks exact matches to long non-URL values from the key file in requests to DeepSeek. This limited check cannot catch every secret.
-- The CLI launcher and router use the Python standard library. The optional picker refresh script uses `websockets` through uv.
+- On compaction, the selected provider generates the summary. Duo encrypts it locally and restores it when switching. The optional picker refresh script uses `websockets` through uv.
 
 ## Limits and tests
 

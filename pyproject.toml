@@ -9,7 +9,7 @@ description = "Switch between GPT and DeepSeek from the Codex CLI model picker"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = ["cryptography>=43"]
 
 [project.scripts]
 codex-duo = "codex_duo.cli:main"

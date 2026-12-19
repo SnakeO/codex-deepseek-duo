@@ -89,7 +89,7 @@ def unconfigure(text, params, models):
         raise ValueError("Routing settings changed. Leaving your files and service in place.")
     updated = cfg.copy()
     del updated["openai_base_url"], updated["model_catalog_json"]
-    if cfg.get("model") in catalog.DEEPSEEK:
+    if cfg.get("model") in catalog.providers.MODELS:
         del updated["model"]
         if updated.get("model_reasoning_effort") == "max":
             del updated["model_reasoning_effort"]
@@ -153,17 +153,19 @@ def manage(action):
     if action != "install":
         raise ValueError("Expected install or uninstall.")
     check_login()
-    if os.environ.get("DUO_ENV_FILE") or not (Path.home() / ".config/duo/env").is_file():
-        raise ValueError("Persistent setup needs DEEPSEEK_API_KEY in ~/.config/duo/env.")
-    if not keys.values(use_environment=False).get("DEEPSEEK_API_KEY"):
-        raise ValueError("Missing DEEPSEEK_API_KEY in ~/.config/duo/env.")
+    if os.environ.get("DUO_ENV_FILE") or not catalog.providers.available(
+        keys.values(use_environment=False)
+    ):
+        raise ValueError(
+            "Persistent setup needs a DeepSeek or Alibaba Token Plan key in ~/.config/duo/env."
+        )
     if any(p.exists() for p in (plist, models, endpoint)):
         raise ValueError("Duo installation files already exist. Leaving them in place.")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         params = {"port": sock.getsockname()[1], "prefix": secrets.token_hex(32)}
     new = configure(text, params, models)
-    data = catalog.build(home)
+    data = catalog.build(home, use_environment=False)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     plist.parent.mkdir(parents=True, exist_ok=True)
     catalog.write_private(root / ("before-" + str(time.time_ns()) + ".toml"), text)

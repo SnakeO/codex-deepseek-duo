@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from .providers import KEYS, PLAN
 
 
 def values(*, use_environment=True):
@@ -12,6 +13,12 @@ def values(*, use_environment=True):
             name, eq, val = line.strip().partition("=")
             if eq and not name.startswith("#"):
                 result[name.removeprefix("export ").strip()] = val.strip().strip("'\x22")
-    if use_environment and os.environ.get("DEEPSEEK_API_KEY"):
-        result["DEEPSEEK_API_KEY"] = os.environ["DEEPSEEK_API_KEY"]
+    plan = path.with_name("token-plan.env")
+    if not os.environ.get("DUO_ENV_FILE") and plan.is_file():
+        for line in plan.read_text().splitlines():
+            name, _, value = line.partition("=")
+            if name == PLAN:
+                result[name] = value.strip().strip("'\"")
+    if use_environment:
+        result.update({name: os.environ[name] for name in KEYS if os.environ.get(name)})
     return result

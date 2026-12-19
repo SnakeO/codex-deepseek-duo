@@ -9,7 +9,7 @@ import secrets
 
 from compression import zstd
 
-from .catalog import DEEPSEEK
+from . import providers, history, compaction
 from .keys import values as env_file
 
 HOP = set(
@@ -20,9 +20,7 @@ LIMIT = 128 * 1024 * 1024
 
 def deepseek_request(data, values, blocked=(), search=False):
     # No cookies, ChatGPT auth, client metadata, routing headers or account IDs.
-    key = values.get("DEEPSEEK_API_KEY", "")
-    if not key or not key.isascii() or any(c.isspace() for c in key):
-        raise ValueError("Missing DeepSeek API key in the environment or Duo key file")
+    key = providers.credential(data.get("model"), values)
     body = {
         k: v
         for k, v in data.items()
@@ -87,17 +85,18 @@ def deepseek_request(data, values, blocked=(), search=False):
             if t.get("type") in allowed
             and (t.get("type") != "custom" or t.get("name") == "apply_patch")
         ]
-    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    providers.prepare(body)
+    if isinstance(body.get("input"), list):
+        body["input"] = history.normalize_tool_history(body["input"])
+    history.ensure_continuation_turn(body)
     guards = (
         [v for v in values.values() if len(v) >= 12 and not v.startswith(("http://", "https://"))]
         + list(blocked)
         + [key]
     )
-    if any(v and (v in raw or json.dumps(v, ensure_ascii=False)[1:-1] in raw) for v in guards):
-        raise ValueError(
-            "A protected local value was found. This request was not sent to DeepSeek."
-        )
-    return raw.encode(), {
+    if compaction.KEY.is_file():
+        guards.append(compaction.KEY.read_text().strip())
+    return history.encode_body(body, guards), {
         "Authorization": "Bearer " + key,
         "Content-Type": "application/json",
         "Accept": "text/event-stream" if body.get("stream") else "application/json",
@@ -105,23 +104,33 @@ def deepseek_request(data, values, blocked=(), search=False):
 
 
 def route(path, model, headers, raw, data, prefix):
-    if model in DEEPSEEK:
-        if path not in ("/responses", "/alpha/search"):
-            raise ValueError("Unsupported DeepSeek endpoint")
-        token = headers.get("Authorization", "").removeprefix("Bearer ")
+    items = data.get("input")
+    if isinstance(items, list):
+        restored = [compaction.restore(i) for i in items]
+        if restored != items:
+            data = dict(data, input=restored)
+    if model in providers.MODELS:
+        host, target = providers.endpoint(model, path)
+        if path == "/responses" and compaction.triggered(data):
+            compaction.cipher()
+            data = compaction.summary_request(data)
+        token = next(
+            (v for k, v in headers.items() if k.lower() == "authorization"), ""
+        ).removeprefix("Bearer ")
         raw, out = deepseek_request(
             data, env_file(), (prefix, token), search=path == "/alpha/search"
         )
-        return "api.deepseek.com", path, raw, out
+        return host, target, raw, out
     if not model.startswith(("gpt-", "codex-", "o1", "o3", "o4")):
         raise ValueError("Unknown model. Choose a model from /model.")
     out = {k: v for k, v in headers.items() if k.lower() not in HOP}
     # DeepSeek's Responses API may emit nonportable reasoning content.
     # Preserve ordinary messages, tool output and OpenAI's own opaque records.
-    items = data.get("input")
     if isinstance(items, list):
-        clean = [v for v in items if not (v.get("type") == "reasoning" and v.get("content"))]
-        if len(clean) != len(items):
+        clean = [
+            v for v in data["input"] if not (v.get("type") == "reasoning" and v.get("content"))
+        ]
+        if clean != items:
             data["input"] = clean
             raw = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()
             out = {k: v for k, v in out.items() if k.lower() != "content-encoding"}
@@ -223,6 +232,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             conn.request("POST", target, body, headers)
             resp = conn.getresponse()
+            if (
+                model in providers.MODELS
+                and path == "/responses"
+                and compaction.triggered(data)
+                and resp.status == 200
+            ):
+                try:
+                    payload = compaction.events(resp.read(4 * 1024 * 1024 + 1))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    return self.error(502, "Incomplete summary. Retry compaction.")
+                started = True
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
             self.send_response_only(resp.status)
             started = True
             for k, v in resp.getheaders():

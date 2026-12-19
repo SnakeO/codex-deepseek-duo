@@ -6,7 +6,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-DEEPSEEK = ("deepseek-flash", "deepseek-v4-pro")
+from . import keys, providers
+from .providers import DEEPSEEK
+
 INSTRUCTIONS = (
     "You are a coding agent running inside Codex CLI. Use the available tools to help "
     "the user with their workspace. Follow repository instructions, preserve user changes, "
@@ -17,6 +19,8 @@ INSTRUCTIONS = (
 
 def model_entry(slug, priority):
     """Responses API capabilities. Standard functions keep shell calls portable."""
+    if slug in providers.TOKEN_MODELS:
+        return providers.plan_entry(slug, model_entry(DEEPSEEK[1], priority))
     flash = slug == DEEPSEEK[0]
     return {
         "slug": slug,
@@ -55,32 +59,33 @@ def model_entry(slug, priority):
     }
 
 
-def combined(models):
-    original = [dict(m) for m in models if not m["slug"].startswith("deepseek-")]
+def combined(models, *, use_environment=True):
+    enabled = providers.available(keys.values(use_environment=use_environment))
+    original = [dict(m) for m in models if m["slug"] not in providers.MODELS]
     original.sort(key=lambda m: m.get("priority", 999))
     if not any(m.get("visibility") == "list" for m in original):
         raise ValueError("No visible Codex models. Sign in and run Codex first.")
     first = next(i for i, m in enumerate(original) if m.get("visibility") == "list")
-    original[first + 1 : first + 1] = [model_entry(slug, i) for i, slug in enumerate(DEEPSEEK)]
+    original[first + 1 : first + 1] = [model_entry(slug, i) for i, slug in enumerate(enabled)]
     for i, m in enumerate(original, 1):
         m["priority"] = i
     return {"models": original}
 
 
-def build(home):
+def build(home, *, use_environment=True):
     try:
         models = json.loads((home / "models_cache.json").read_bytes())["models"]
-        return combined(models)
+        return combined(models, use_environment=use_environment)
     except (OSError, KeyError, ValueError, TypeError):
         result = subprocess.run(
             ["codex", "debug", "models", "--bundled"],
             capture_output=True,
             timeout=20,
-            env={k: v for k, v in os.environ.items() if k != "DEEPSEEK_API_KEY"},
+            env={k: v for k, v in os.environ.items() if k not in keys.KEYS},
         )
         if result.returncode:
             raise ValueError("Could not load the Codex model list. Run codex first.")
-        return combined(json.loads(result.stdout)["models"])
+        return combined(json.loads(result.stdout)["models"], use_environment=use_environment)
 
 
 def write_private(dest: Path, content: str):

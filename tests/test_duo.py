@@ -35,7 +35,8 @@ class TempCase(unittest.TestCase):
                 "HOME": t.name,
                 "CODEX_HOME": t.name,
                 "DUO_ENV_FILE": str(self.home / "env"),
-                "DEEPSEEK_API_KEY": "",
+                "DEEPSEEK_API_KEY": FILE_VALUES["DEEPSEEK_API_KEY"],
+                "ALIBABA_TOKEN_PLAN_API_KEY": "",
             },
         )
         env.start()
@@ -217,6 +218,63 @@ class Routing(unittest.TestCase):
         self.assertNotIn("Content-Encoding", out)
         self.assertEqual(out["Authorization"], AUTH["Authorization"])
         self.assertEqual(json.loads(raw)["input"], [{"type": "message", "content": "ok"}])
+
+    def test_plan(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {**FILE_VALUES, "DUO_ENV_FILE": str(Path(temp) / "env")}))
+        plan = "ALIBABA_TOKEN_PLAN_API_KEY"
+        os.environ[plan] = "example-alibaba-secret"
+        self.assertNotIn(plan, cli.child_env())
+        slugs = [
+            "qwen-" + s
+            for s in (
+                "4-max",
+                "3.8-max",
+                "3.8-flash",
+                "3.7-max",
+                "3.7-plus",
+                "3.6-flash",
+                "deepseek-flash",
+                "deepseek-v4-pro",
+            )
+        ]
+
+        def picker():
+            return [m["slug"] for m in catalog.combined(MODELS)["models"]]
+
+        self.assertEqual(picker(), ["gpt-test", *catalog.DEEPSEEK, *slugs])
+        for slug in slugs:
+            data = {
+                "model": slug,
+                "input": "ok",
+                "tools": [{"type": "web_search"}, {"type": "function"}],
+            }
+            host, path, raw, headers = router.route("/responses", slug, AUTH, b"", data, "prefix")
+            self.assertEqual(
+                (host, path),
+                ("token-plan.ap-southeast-1.maas.aliyuncs.com", "/compatible-mode/v1/responses"),
+            )
+            self.assertEqual(headers["Authorization"], "Bearer " + os.environ[plan])
+            self.assertEqual(json.loads(raw)["tools"], [{"type": "function"}])
+            self.assertEqual(
+                json.loads(raw)["model"],
+                {
+                    "qwen-deepseek-flash": "deepseek-v4.1-flash-1214",
+                    "qwen-deepseek-v4-pro": "deepseek-v4-pro-0813",
+                }.get(slug, slug.replace("qwen-", "qwen")),
+            )
+            with self.assertRaises(ValueError):
+                router.route("/alpha/search", slug, AUTH, b"", data, "prefix")
+        os.environ["DEEPSEEK_API_KEY"] = ""
+        self.assertEqual(picker(), ["gpt-test", *slugs])
+        with self.assertRaisesRegex(ValueError, "DEEPSEEK_API_KEY"):
+            router.route(
+                "/responses", "deepseek-flash", AUTH, b"", {"model": "deepseek-flash"}, "prefix"
+            )
+        os.environ[plan] = ""
+        self.assertEqual(picker(), ["gpt-test"])
+        with self.assertRaisesRegex(ValueError, plan):
+            router.route("/responses", slug, AUTH, b"", data, "prefix")
 
     def test_web_search(self):
         with patch.object(router, "env_file", return_value=FILE_VALUES):

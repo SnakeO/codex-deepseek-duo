@@ -20,7 +20,8 @@ def codex_home():
 
 def child_env():
     env = os.environ.copy()
-    env.pop("DEEPSEEK_API_KEY", None)
+    for name in keys.KEYS:
+        env.pop(name, None)
     return env
 
 
@@ -78,8 +79,6 @@ def run(args):
             "Duo uses its own local Codex profile. Omit remote, cloud, OSS and profile overrides."
         )
     check_login()
-    if not keys.values().get("DEEPSEEK_API_KEY"):
-        raise ValueError("Set DEEPSEEK_API_KEY or put it in ~/.config/duo/env.")
     with session(codex_home()) as profile:
         # Keep a process-local catalog out of the long-running shared daemon.
         cmd = ["codex", "--profile", profile]
